@@ -1,0 +1,1 @@
+window.FASHION_REVIEW_LOCAL_ONLY = true;

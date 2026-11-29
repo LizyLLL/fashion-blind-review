@@ -1,0 +1,16 @@
+#profilePanel{max-width:520px;margin:48px auto;padding:0 24px;color:var(--ink)}
+#profilePanel[hidden],#reviewMain[hidden]{display:none}
+#profilePanel h1{font-size:26px;line-height:1.25;margin:0 0 12px;font-weight:700}
+#profilePanel p{color:var(--muted);line-height:1.65;margin:0 0 28px}
+#profileForm{display:grid;gap:20px}
+#profileForm label{display:grid;gap:8px;font-weight:600}
+#profileForm input,#profileForm select{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink);font:inherit;font-weight:400;caret-color:var(--blue)}
+#profileForm input:focus-visible,#profileForm select:focus-visible,#profileForm button:focus-visible,#editProfile:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#profileForm .profile-actions{display:flex;gap:12px;margin-top:4px}
+#profileForm button{min-height:44px;padding:10px 18px}
+#profileForm button:hover:not(:disabled){filter:brightness(.94)}
+#profileForm button:disabled{opacity:.5;cursor:wait}
+#profileMessage{min-height:24px;margin:0!important;font-size:14px}
+#profileMessage[data-error="true"]{color:var(--red)}
+#profilePanel ::selection{background:var(--green-soft);color:var(--ink)}
+@media(max-width:620px){#profilePanel{margin:28px auto;padding:0 20px}.toolbar .counts{white-space:normal;min-width:0}.toolbar .save-status{display:block;margin-left:0;white-space:normal;overflow-wrap:anywhere}#editProfile{min-height:40px}}
