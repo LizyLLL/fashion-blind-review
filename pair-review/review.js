@@ -3,6 +3,11 @@ const $ = id => document.getElementById(id);
 const review = JSON.parse($("review-data").textContent);
 const internal = document.body.dataset.mode === "internal";
 const {cases} = review;
+const imagePreviews = JSON.parse($("review-image-previews")?.textContent || "{}");
+const previewSizes = "(max-width: 1720px) calc((100vw - 96px) / 3), 528px";
+let imageEpoch = 0;
+let zoomEpoch = 0;
+const warmImages = [];
 const metrics = [
   ["demand", "需求", "哪组整体最符合这条需求？"],
   ["aesthetic", "美学", "哪组穿搭本身整体更好看？"],
@@ -95,14 +100,64 @@ function change(caseId, field, value) {
   } else saveLocal();
   refresh();
 }
-function photo(src, label, ref = false) {
+function imageSource(img, src, ref) {
+  const entry = imagePreviews[src];
+  if (!entry) { img.src = src; return; }
+  img.width = entry.width; img.height = entry.height;
+  if (ref) img.src = entry.thumb || src;
+  else {
+    img.sizes = previewSizes;
+    img.srcset = `${entry.preview} ${entry.previewWidth}w, ${src} ${entry.width}w`;
+    img.src = entry.preview;
+  }
+}
+function warmNext() {
+  const epoch = ++imageEpoch;
+  warmImages.length = 0;
+  if (internal || !Object.keys(imagePreviews).length || !cases[i + 1] ||
+      navigator.connection?.saveData || /(^|-)2g$/.test(navigator.connection?.effectiveType || "")) return;
+  const firstGroup = [...$("groups").querySelectorAll(".group:first-child img")];
+  const loaded = img => img.complete ? Promise.resolve() : new Promise(resolve => {
+    img.addEventListener("load", resolve, {once:true});
+    img.addEventListener("error", resolve, {once:true});
+  });
+  void Promise.all(firstGroup.map(loaded)).then(() => {
+    const prepare = () => {
+      if (epoch !== imageEpoch) return;
+      const next = cases[i + 1];
+      for (const [src, ref] of [
+        ...next.input.map(src => [src, true]),
+        ...next.groups.flat().filter(slot => slot.image).map(slot => [slot.image, false]),
+      ]) {
+        const img = new Image();
+        img.decoding = "async"; img.fetchPriority = "low";
+        imageSource(img, src, ref); warmImages.push(img);
+      }
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(prepare, {timeout:1500});
+    else setTimeout(prepare, 200);
+  });
+}
+function photo(src, label, ref = false, firstGroup = false) {
   const button = el("button", {type:"button", class:`photo${ref ? " ref" : ""}`, "aria-label":`放大${label}`});
   const img = el("img", {alt:label, decoding:"async"});
   img.onerror = () => { button.classList.add("bad"); button.disabled = true; };
-  img.src = src; button.append(img);
+  if (Object.keys(imagePreviews).length) {
+    img.loading = ref || firstGroup ? "eager" : "lazy";
+    img.fetchPriority = firstGroup ? "high" : "low";
+  }
+  imageSource(img, src, ref); button.append(img);
   button.onclick = () => {
-    $("large").src = src; $("large").alt = label;
+    const epoch = ++zoomEpoch;
+    $("large").src = img.currentSrc || img.src; $("large").alt = label;
     $("zoom-caption").textContent = label; $("zoom").showModal();
+    if ($("large").src !== new URL(src, document.baseURI).href) {
+      const full = new Image();
+      full.onload = () => {
+        if (epoch === zoomEpoch && $("zoom").open) $("large").src = src;
+      };
+      full.src = src;
+    }
   };
   return button;
 }
@@ -138,7 +193,7 @@ function render() {
     grid.append(...g.map(slot => {
       const wrap = el("div", {class:"slot"});
       wrap.append(el("p", {class:"slot-rank"}, `第 ${slot.rank} 套`),
-        slot.image ? photo(slot.image, `${label} 组 · 第 ${slot.rank} 套`) :
+        slot.image ? photo(slot.image, `${label} 组 · 第 ${slot.rank} 套`, false, j === 0) :
           el("div", {class:"missing"}, slot.status || "未生成上身图"));
       return wrap;
     }));
@@ -160,6 +215,7 @@ function render() {
   }));
   $("notes").value = votes[c.id]?.notes || "";
   refresh();
+  warmNext();
 }
 function move(j) {
   if (!profile || j < 0 || j >= cases.length || j === i) return;
