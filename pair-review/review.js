@@ -48,11 +48,13 @@ async function api(path, payload) {
   const response = await fetch(`/api/pair-review${path}`, {
     credentials: "same-origin", cache: "no-store",
     ...(payload === undefined ? {} : {
-      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({...payload, datasetId: review.id}),
     }),
   });
   if (response.status === 401 || response.redirected) throw Error("登录已失效，请重新打开内网评审页");
   if (response.status === 403) throw Error("当前账号没有查看权限");
+  if (response.status === 409) throw Error("题目版本已更新，请刷新页面后重新填写评审信息");
   if (!response.ok) throw Error("服务暂时不可用，请稍后重试");
   try { return await response.json(); } catch { throw Error("未收到有效响应，请检查组织登录状态"); }
 }
@@ -216,7 +218,11 @@ function renderTeam() {
 async function loadTeam() {
   if (!admin || $("refresh-stats").disabled) return;
   $("refresh-stats").disabled = true; $("stats-status").textContent = "正在读取统计…";
-  try { lastStats = await api("/stats"); renderTeam(); }
+  try {
+    const result = await api("/stats");
+    if (result.dataset_id !== review.id) throw Error("题目版本已更新，请刷新页面后查看统计");
+    lastStats = result; renderTeam();
+  }
   catch (err) { $("stats-status").textContent = err.message; }
   finally { $("refresh-stats").disabled = false; }
 }
@@ -236,13 +242,14 @@ function showProfile(editing = false) {
   $("team-results").hidden = !admin;
   $("profile-description").textContent = profile
     ? `${profile.name} · ${profile.gender}。${internal ? "投票按组织账号保存。" : "评完请下载逐题 CSV 发给组织者。"}`
-    : internal ? "请填写姓名和性别，组织账号只用于保存和恢复你的投票。"
+      : internal ? "请填写姓名和性别，组织账号只用于保存和恢复本批题目的投票。"
       : "请填写姓名和性别。填写内容和投票仅保存在当前浏览器，评完请导出 CSV。";
 }
 async function init() {
   if (internal) {
     try {
       const remote = await api("/session");
+      if (remote.dataset_id !== review.id) throw Error("题目版本已更新，请刷新页面后再评审");
       profile = remote.profile; admin = remote.admin; loadVotes(remote.votes);
     } catch (err) {
       $("profile-description").textContent = err.message;
