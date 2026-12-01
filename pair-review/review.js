@@ -9,7 +9,7 @@ const metrics = [
   ["diversity", "多样性", "哪组已展示方案的搭配方向更有差异？"],
   ["overall", "综合", "综合考虑，你会推荐哪一组？"],
 ];
-const options = [["A", "A"], ["B", "B"], ["tie", "无明显差别"], ["unsure", "难判"]];
+const options = [["A", "A"], ["B", "B"], ["C", "C"], ["tie", "无明显差别"], ["unsure", "难判"]];
 const pretty = Object.fromEntries(options);
 const valid = new Set(options.map(([value]) => value));
 const genders = ["男", "女", "不便透露"];
@@ -26,13 +26,20 @@ function el(tag, attrs = {}, body) {
   return node;
 }
 function voteFor(id) { return votes[id] ||= Object.create(null); }
-function complete(id) { return metrics.every(([key]) => valid.has(votes[id]?.[key])); }
+function allowed(c, value) {
+  return ["tie", "unsure"].includes(value) ||
+    c.groups["ABC".indexOf(value)]?.some(slot => Boolean(slot.image));
+}
+function complete(id) {
+  const c = cases.find(c => c.id === id);
+  return metrics.every(([key]) => allowed(c, votes[id]?.[key]));
+}
 function hasVote(v) { return metrics.some(([key]) => valid.has(v?.[key])) || Boolean(v?.notes?.trim()); }
 function loadVotes(saved) {
   for (const c of cases) {
     const v = saved?.[c.id];
     if (!v) continue;
-    for (const [key] of metrics) if (valid.has(v[key])) voteFor(c.id)[key] = v[key];
+    for (const [key] of metrics) if (allowed(c, v[key])) voteFor(c.id)[key] = v[key];
     if (typeof v.notes === "string") voteFor(c.id).notes = v.notes.slice(0, 2000);
   }
 }
@@ -125,17 +132,27 @@ function render() {
     $("refs").append(el("p", {class:"quiet"}, "参考图暂不展示，请根据文字需求评审。"));
   }
   $("groups").replaceChildren(...c.groups.map((g,j) => {
-    const label = j ? "B" : "A";
+    const label = "ABC"[j], count = g.filter(slot => slot.image).length;
     const group = el("section", {class:"group", "aria-label":`${label} 组`});
     const grid = el("div", {class:"looks", "data-count":g.length});
-    grid.append(...g.map((p,k) => photo(p, `${label} 组 · 第 ${k+1} 套`)));
-    group.append(el("h2", {}, `${label} 组 · ${g.length} 套`), grid); return group;
+    grid.append(...g.map(slot => {
+      const wrap = el("div", {class:"slot"});
+      wrap.append(el("p", {class:"slot-rank"}, `第 ${slot.rank} 套`),
+        slot.image ? photo(slot.image, `${label} 组 · 第 ${slot.rank} 套`) :
+          el("div", {class:"missing"}, slot.status || "未生成上身图"));
+      return wrap;
+    }));
+    if (!g.length) grid.append(el("p", {class:"empty-group"}, "本组暂无结果，不能投票"));
+    group.append(el("h2", {}, `${label} 组 · ${count} 套${count < 3 && c.dataset === "V8" ? "（不足三套）" : ""}`), grid); return group;
   }));
   $("choices").replaceChildren(...metrics.map(([key, name, prompt]) => {
     const field = el("fieldset", {class:"metric", "data-importance":key});
     const buttons = el("div", {class:"buttons"});
     for (const [val, label] of options) {
+      if (val === "C" && c.groups.length < 3) continue;
       const b = el("button", {class:"pick", type:"button", "data-metric":key, "data-vote":val, "aria-label":`${name}：${label}`}, label);
+      b.disabled = !allowed(c, val);
+      if (b.disabled) b.title = "本组暂无结果，不能投票";
       b.onclick = () => change(c.id, key, votes[c.id]?.[key] === val ? "" : val);
       buttons.append(b);
     }
@@ -168,7 +185,7 @@ function detailedCsv() {
         ...metrics.map(([key]) => pretty[v[key]] || ""), v.notes || ""];
     })], "逐题投票");
 }
-const statsHeader = ["维度", "A", "B", "无明显差别", "难判", "有效票数"];
+const statsHeader = ["维度", "A", "B", "C", "无明显差别", "难判", "已投票数"];
 function tally(entries) {
   return metrics.map(([key, label]) => {
     const totals = options.map(([choice]) => entries.filter(r => r.metric === key && r.choice === choice)
@@ -177,7 +194,7 @@ function tally(entries) {
   });
 }
 function localEntries() {
-  return cases.flatMap(c => metrics.filter(([key]) => valid.has(votes[c.id]?.[key]))
+  return cases.flatMap(c => metrics.filter(([key]) => allowed(c, votes[c.id]?.[key]))
     .map(([metric]) => ({case_id:c.id, dataset:c.dataset, metric, choice:votes[c.id][metric], count:1})));
 }
 function statsTable(headers, rows, highlight = false) {
@@ -194,7 +211,7 @@ function statsTable(headers, rows, highlight = false) {
 }
 function personalStats() {
   $("personal-table").replaceChildren(statsTable(statsHeader, tally(localEntries()), true),
-    el("p", {class:"quiet"}, "A/B 是每题的匿名组，不代表固定方案路线。四种选择均计票，未投不计。"));
+    el("p", {class:"quiet"}, "A/B/C 是每题的匿名组，不代表固定方案路线；衣橱只有 A/B。组选择、平局和难判均计票，未投不计。"));
 }
 function personalCsv() {
   const entries = localEntries();
@@ -226,16 +243,17 @@ function teamTally(entries) {
 function caseMapping(c) {
   const item = lastStats.mapping?.[c.id];
   const names = lastStats.route_names || {};
-  return [item?.request_id || "", names[item?.options?.A] || "未提供", names[item?.options?.B] || "未提供"];
+  return [item?.request_id || "", ...["A", "B", "C"].map(choice =>
+    item?.options?.[choice] ? names[item.options[choice]] || "未提供" : "—")];
 }
 function renderTeam() {
   if (!lastStats) return;
   const entries = filteredStats();
   const genderText = lastStats.reviewers.map(r => `${r.gender} ${r.count} 人`).join(" · ") || "暂无";
-  $("stats-status").textContent = `已登记评审者：${genderText}。每位评审每题每项计一票，未投不计；版本胜率仅以明确选择两个版本的票为分母，平局和难判分别列出。筛选仅影响下方票数。`;
+  $("stats-status").textContent = `已登记评审者：${genderText}。每位评审每题每项计一票，未投不计；版本胜率以明确选择版本的票为分母，平局和难判分别列出。V8 比较三路、衣橱比较两路，横向比较请按数据集筛选。`;
   $("team-table").replaceChildren(statsTable(teamHeader(), teamTally(entries), true));
   const dataset = $("stats-dataset").value;
-  $("team-cases").replaceChildren(statsTable(["盲评编号", "数据集", "A 对应版本", "B 对应版本", ...teamHeader()],
+  $("team-cases").replaceChildren(statsTable(["盲评编号", "数据集", "A 对应版本", "B 对应版本", "C 对应版本", ...teamHeader()],
     cases.filter(c => !dataset || c.dataset === dataset).flatMap(c =>
       teamTally(entries.filter(r => r.case_id === c.id)).map(row => [c.id, c.dataset, ...caseMapping(c).slice(1), ...row]))));
   $("team-csv").disabled = false;
@@ -246,8 +264,8 @@ async function loadTeam() {
   try {
     const result = await api("/stats");
     if (result.dataset_id !== review.id) throw Error("题目版本已更新，请刷新页面后查看统计");
-    if (Object.keys(result.route_names || {}).length !== 2 ||
-        cases.some(c => !result.mapping?.[c.id]?.options?.A || !result.mapping?.[c.id]?.options?.B)) {
+    if (Object.keys(result.route_names || {}).length !== 3 ||
+        cases.some(c => c.groups.some((_, j) => !result.route_names[result.mapping?.[c.id]?.options?.["ABC"[j]]]))) {
       throw Error("本批题目的真实版本映射不完整，暂不能汇总");
     }
     lastStats = result; renderTeam();
@@ -258,13 +276,13 @@ async function loadTeam() {
 function teamCsv() {
   const entries = filteredStats();
   const gender = $("stats-gender").value || "全部", dataset = $("stats-dataset").value;
-  const mode = $("stats-mode").value === "blind" ? "匿名 A/B" : "真实版本";
-  csv([["评测ID","盲评编号","原请求ID","数据集","性别筛选","统计口径","A对应版本","B对应版本",...teamHeader()],
-    ...teamTally(entries).map(row => [review.id,"汇总","",dataset || "全部",gender,mode,"","",...row]),
+  const mode = $("stats-mode").value === "blind" ? "匿名 A/B/C" : "真实版本";
+  csv([["评测ID","盲评编号","原请求ID","数据集","性别筛选","统计口径","A对应版本","B对应版本","C对应版本",...teamHeader()],
+    ...teamTally(entries).map(row => [review.id,"汇总","",dataset || "全部",gender,mode,"","","",...row]),
     ...cases.filter(c => !dataset || c.dataset === dataset).flatMap(c =>
       teamTally(entries.filter(row => row.case_id === c.id)).map(row => {
-        const [requestId, a, b] = caseMapping(c);
-        return [review.id,c.id,requestId,c.dataset,gender,mode,a,b,...row];
+        const [requestId, a, b, third] = caseMapping(c);
+        return [review.id,c.id,requestId,c.dataset,gender,mode,a,b,third,...row];
       }))], "团队统计");
 }
 function showProfile(editing = false) {
