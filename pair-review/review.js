@@ -203,16 +203,38 @@ function filteredStats() {
   const dataset = $("stats-dataset").value, gender = $("stats-gender").value;
   return lastStats.rows.filter(row => (!dataset || row.dataset === dataset) && (!gender || row.gender === gender));
 }
+function teamHeader() {
+  if ($("stats-mode").value === "blind") return statsHeader;
+  const names = Object.values(lastStats.route_names || {});
+  return ["维度", ...names, "无明显差别", "难判", "已投票数", ...names.map(name => `${name}胜率`)];
+}
+function teamTally(entries) {
+  if ($("stats-mode").value === "blind") return tally(entries);
+  const routes = Object.keys(lastStats.route_names || {});
+  return metrics.map(([key, label]) => {
+    const rows = entries.filter(row => row.metric === key);
+    const wins = routes.map(route => rows.filter(row => row.route_id === route).reduce((n, row) => n + row.count, 0));
+    const other = ["tie", "unsure"].map(choice => rows.filter(row => row.choice === choice).reduce((n, row) => n + row.count, 0));
+    const decisive = wins.reduce((a, b) => a + b, 0);
+    return [label, ...wins, ...other, decisive + other.reduce((a, b) => a + b, 0),
+      ...wins.map(n => decisive ? `${(100 * n / decisive).toFixed(1)}%` : "—")];
+  });
+}
+function caseMapping(c) {
+  const item = lastStats.mapping?.[c.id];
+  const names = lastStats.route_names || {};
+  return [item?.request_id || "", names[item?.options?.A] || "未提供", names[item?.options?.B] || "未提供"];
+}
 function renderTeam() {
   if (!lastStats) return;
   const entries = filteredStats();
   const genderText = lastStats.reviewers.map(r => `${r.gender} ${r.count} 人`).join(" · ") || "暂无";
-  $("stats-status").textContent = `已登记评审者：${genderText}。筛选仅影响下方票数。A/B 是题级盲标。`;
-  $("team-table").replaceChildren(statsTable(statsHeader, tally(entries), true));
+  $("stats-status").textContent = `已登记评审者：${genderText}。每位评审每题每项计一票，未投不计；版本胜率仅以明确选择两个版本的票为分母，平局和难判分别列出。筛选仅影响下方票数。`;
+  $("team-table").replaceChildren(statsTable(teamHeader(), teamTally(entries), true));
   const dataset = $("stats-dataset").value;
-  $("team-cases").replaceChildren(statsTable(["盲评编号", "数据集", ...statsHeader],
+  $("team-cases").replaceChildren(statsTable(["盲评编号", "数据集", "A 对应版本", "B 对应版本", ...teamHeader()],
     cases.filter(c => !dataset || c.dataset === dataset).flatMap(c =>
-      tally(entries.filter(r => r.case_id === c.id)).map(row => [c.id, c.dataset, ...row]))));
+      teamTally(entries.filter(r => r.case_id === c.id)).map(row => [c.id, c.dataset, ...caseMapping(c).slice(1), ...row]))));
   $("team-csv").disabled = false;
 }
 async function loadTeam() {
@@ -221,6 +243,10 @@ async function loadTeam() {
   try {
     const result = await api("/stats");
     if (result.dataset_id !== review.id) throw Error("题目版本已更新，请刷新页面后查看统计");
+    if (Object.keys(result.route_names || {}).length !== 2 ||
+        cases.some(c => !result.mapping?.[c.id]?.options?.A || !result.mapping?.[c.id]?.options?.B)) {
+      throw Error("本批题目的真实版本映射不完整，暂不能汇总");
+    }
     lastStats = result; renderTeam();
   }
   catch (err) { $("stats-status").textContent = err.message; }
@@ -229,10 +255,14 @@ async function loadTeam() {
 function teamCsv() {
   const entries = filteredStats();
   const gender = $("stats-gender").value || "全部", dataset = $("stats-dataset").value;
-  csv([["评测ID","盲评编号","数据集","性别筛选",...statsHeader],
-    ...tally(entries).map(row => [review.id,"汇总",dataset || "全部",gender,...row]),
+  const mode = $("stats-mode").value === "blind" ? "匿名 A/B" : "真实版本";
+  csv([["评测ID","盲评编号","原请求ID","数据集","性别筛选","统计口径","A对应版本","B对应版本",...teamHeader()],
+    ...teamTally(entries).map(row => [review.id,"汇总","",dataset || "全部",gender,mode,"","",...row]),
     ...cases.filter(c => !dataset || c.dataset === dataset).flatMap(c =>
-      tally(entries.filter(row => row.case_id === c.id)).map(row => [review.id,c.id,c.dataset,gender,...row]))], "团队统计");
+      teamTally(entries.filter(row => row.case_id === c.id)).map(row => {
+        const [requestId, a, b] = caseMapping(c);
+        return [review.id,c.id,requestId,c.dataset,gender,mode,a,b,...row];
+      }))], "团队统计");
 }
 function showProfile(editing = false) {
   $("profile-form").hidden = !ready || Boolean(profile && !editing);
@@ -308,6 +338,7 @@ $("personal-results").ontoggle = () => { if ($("personal-results").open) persona
 $("team-results").ontoggle = () => { if ($("team-results").open) void loadTeam(); };
 $("refresh-stats").onclick = loadTeam;
 $("stats-dataset").onchange = $("stats-gender").onchange = renderTeam;
+$("stats-mode").onchange = renderTeam;
 $("team-csv").onclick = teamCsv;
 $("retry").onclick = drain;
 if (internal) {
