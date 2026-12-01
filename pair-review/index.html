@@ -13,12 +13,12 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 header .quiet{margin-top:3px}.meter{text-align:right;min-width:132px} progress{display:block;width:100%;height:8px;margin-top:5px;accent-color:var(--accent)}
 .request{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 14px;margin-bottom:11px;background:var(--white);border:1px solid var(--line);border-radius:14px}
 #demand{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:3px;font-size:16px}.ref{width:68px;height:68px;flex:none}
-.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.group{min-width:0;border:1px solid var(--line);border-radius:13px;background:var(--white);padding:8px}
+.groups{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.group{min-width:0;border:1px solid var(--line);border-radius:13px;background:var(--white);padding:8px}
 .group h2{margin:0 0 6px 3px}.looks{display:flex;justify-content:center;gap:5px}
 button,select,textarea{font:inherit;color:inherit} button,select{cursor:pointer}
 button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #3974c2;outline-offset:2px}
 .photo{position:relative;display:block;border:0;padding:0;border-radius:8px;overflow:hidden;background:#e9eeec;cursor:zoom-in}
-.photo img{display:block;width:100%;height:100%;object-fit:contain}.looks .photo{height:clamp(240px,31vw,470px);width:calc((100% - 10px)/3)}#refs{display:flex;gap:6px}#request-title{font-weight:600}
+.photo img{display:block;width:100%;height:100%;object-fit:contain}.looks .photo{height:auto;aspect-ratio:3/4;width:calc((100% - 10px)/3)}#refs{display:flex;gap:6px}#request-title{font-weight:600}
 .bad img{visibility:hidden}.bad::after{content:"图片加载失败";position:absolute;inset:0;display:grid;place-items:center;font-size:12px}
 .ballot{margin:12px 0;background:var(--white);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.metric{border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:0}
@@ -33,7 +33,7 @@ footer{position:sticky;bottom:0;background:#f4f6f3fa;border-top:1px solid var(--
 dialog{max-width:96vw;max-height:96dvh;border:0;border-radius:14px;padding:8px;color:var(--ink);background:#fff}
 dialog[open]{display:grid;gap:6px;justify-items:center}dialog::backdrop{background:#162220db}
 #large{display:block;max-width:92vw;max-height:85dvh;object-fit:contain} .zoom-bar{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px}
-@media(max-width:820px){.groups{grid-template-columns:1fr}.looks .photo{height:clamp(140px,44vw,320px)}.choices{grid-template-columns:1fr}.request{align-items:flex-start}.meter{min-width:104px}}
+@media(max-width:820px){.choices{grid-template-columns:1fr}.request{align-items:flex-start}.meter{min-width:104px}}
 </style>
 <link rel="stylesheet" href="review-extra.css?v=v8-45-wardrobe-15-direct-privacy-20261201-v5">
 </head>
