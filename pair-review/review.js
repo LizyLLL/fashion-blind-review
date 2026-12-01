@@ -120,7 +120,10 @@ function render() {
   const c = cases[i];
   $("jump").value = String(i); $("demand").textContent = c.demand;
   $("request-title").textContent = `${c.dataset} · 第 ${i+1} / ${cases.length} 题 · 用户原始需求`;
-  $("refs").replaceChildren(...c.input.map((p,j) => photo(p, `用户原图 ${j+1}`, true)));
+  $("refs").replaceChildren(...c.input.map((p,j) => photo(p, `用户参考图 ${j+1}`, true)));
+  if (!c.input.length && c.dataset === "V8") {
+    $("refs").append(el("p", {class:"quiet"}, "参考图暂不展示，请根据文字需求评审。"));
+  }
   $("groups").replaceChildren(...c.groups.map((g,j) => {
     const label = j ? "B" : "A";
     const group = el("section", {class:"group", "aria-label":`${label} 组`});
